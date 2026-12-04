@@ -129,7 +129,7 @@ that any Baselit app can import, so you can move an inventory between devices by
 | **iPhone, iPad** | Open `Baselit.xcodeproj` in Xcode 26 and run the **Baselit** scheme on your device. |
 | **Mac** | Same scheme, with **My Mac (Mac Catalyst)** as the destination. |
 | **Linux** | Download the latest build (below), or `flutter run -d linux` in `baselit_flutter/`. |
-| **Android** | `flutter run -d android` in `baselit_flutter/` with a phone connected. |
+| **Android** | Download the latest APK (below), or `flutter run -d android` in `baselit_flutter/`. |
 
 ### Linux (x64)
 
@@ -144,6 +144,16 @@ tar -xzf baselit-linux-x64.tar.gz && cd baselit-linux-x64 && ./install.sh
 
 Baselit then appears in your app launcher, or run `baselit`. Remove it with
 `./install.sh --uninstall`; your inventory is kept.
+
+<a id="android"></a>
+
+### Android
+
+Every push to `main` that changes the Flutter app also publishes
+[`android-latest`](https://github.com/jos-jason/Baselit/releases/tag/android-latest).
+On your phone, download **Baselit-android-arm64.apk** (the arm32 one is for older
+phones), open it, and allow installs from your browser when Android asks. Later
+builds install over it as updates.
 
 <br>
 
