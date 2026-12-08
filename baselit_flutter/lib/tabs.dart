@@ -8,6 +8,7 @@ import 'details.dart';
 import 'forms.dart';
 import 'models.dart';
 import 'scanner.dart';
+import 'selection.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -16,8 +17,11 @@ void push(BuildContext context, Widget screen) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
 
 /// A list row for an item: photo or box tile, name, and where it's stored.
+/// On a [SelectablePage], holding it down starts selecting.
 Widget itemRow(BuildContext context, InventoryStore store, Item item) {
   final photos = store.photosFor(itemID: item.exportID);
+  final selection = SelectionScope.maybeOf(context);
+  final selecting = selection?.active ?? false;
   return ListRow(
     title: item.name,
     leading: IconTile(
@@ -26,7 +30,13 @@ Widget itemRow(BuildContext context, InventoryStore store, Item item) {
       store: store,
     ),
     subtitle: Breadcrumb(store.itemPath(item)),
-    onTap: () => push(context, ItemDetailScreen(item: item)),
+    trailing: selecting ? SelectionCheck(selection!.hasItem(item)) : null,
+    onTap: selecting
+        ? () => selection!.toggleItem(item)
+        : () => push(context, ItemDetailScreen(item: item)),
+    onLongPress: selecting || selection == null
+        ? null
+        : () => selection.toggleItem(item),
   );
 }
 
@@ -38,6 +48,8 @@ Widget containerRow(
 ) {
   final photos = store.photosFor(containerID: container.exportID);
   final count = store.itemsInContainer(container).length;
+  final selection = SelectionScope.maybeOf(context);
+  final selecting = selection?.active ?? false;
   return ListRow(
     title: container.name,
     leading: IconTile(
@@ -55,7 +67,15 @@ Widget containerRow(
         ],
       ],
     ),
-    onTap: () => push(context, ContainerDetailScreen(container: container)),
+    trailing: selecting
+        ? SelectionCheck(selection!.hasContainer(container))
+        : null,
+    onTap: selecting
+        ? () => selection!.toggleContainer(container)
+        : () => push(context, ContainerDetailScreen(container: container)),
+    onLongPress: selecting || selection == null
+        ? null
+        : () => selection.toggleContainer(container),
   );
 }
 
@@ -199,7 +219,21 @@ class _SearchTabState extends State<SearchTab> {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    // Results can be selected; the bubble grid of everything can't.
+    selectable: (store) {
+      final query = _query.text.trim();
+      return query.isEmpty
+          ? (items: const <Item>[], containers: const <StorageContainer>[])
+          : (
+              items: store.searchItems(query, houseID: _houseID),
+              containers: store.searchContainers(query, houseID: _houseID),
+            );
+    },
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     final colors = context.colors;
     final query = _query.text.trim();
@@ -215,7 +249,7 @@ class _SearchTabState extends State<SearchTab> {
           onPressed: () => push(context, const SettingsScreen()),
         ),
       ],
-      actions: [_filterButton(store, colors)],
+      actions: [...selectButton, _filterButton(store, colors)],
     );
 
     if (query.isEmpty) {
@@ -414,11 +448,17 @@ class ContainersTab extends StatelessWidget {
   const ContainersTab({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (items: const [], containers: store.containers),
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     final containers = store.sortedContainers;
     return BaselitPage(
       title: 'Containers',
+      actions: selectButton,
       children: [
         if (containers.isEmpty)
           const EmptyState(
@@ -444,12 +484,18 @@ class ItemsTab extends StatelessWidget {
   const ItemsTab({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (items: store.items, containers: const []),
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     final items = store.sortedItems;
     return BaselitPage(
       title: 'Items',
       actions: [
+        ...selectButton,
         RoundButton(
           icon: CupertinoIcons.plus,
           onPressed: () => push(context, const ItemFormScreen()),

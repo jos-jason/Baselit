@@ -407,14 +407,166 @@ class InventoryStore extends ChangeNotifier {
   }
 
   Future<void> deleteItem(Item item) async {
+    await _removeItem(item);
+    await commit();
+  }
+
+  Future<void> _removeItem(Item item) async {
     items.remove(item);
     homeLocations.removeWhere((h) => h.itemID == item.exportID);
-    for (final photo
-        in photos.where((p) => p.itemID == item.exportID).toList()) {
+    await _removePhotos(photos.where((p) => p.itemID == item.exportID));
+  }
+
+  Future<void> _removePhotos(Iterable<Photo> gone) async {
+    for (final photo in gone.toList()) {
       photos.remove(photo);
       final file = photoFile(photo);
       if (await file.exists()) await file.delete();
     }
+  }
+
+  // MARK: - Places, and moving or deleting several things at once
+  //
+  // A place is written as a key: '' for Unassigned, or `h:`, `l:`, or `c:`
+  // followed by a house, location, or container ID.
+
+  /// Every place something can go, named by its full path.
+  Map<String, String> placeNames() => {
+    '': 'Unassigned',
+    for (final h in houses) 'h:${h.exportID}': h.name,
+    for (final l in locations) 'l:${l.exportID}': locationPath(l).join(' › '),
+    for (final c in containers)
+      'c:${c.exportID}': containerPath(c).join(' › '),
+  };
+
+  static String _placeKey(String? container, String? location, String? house) =>
+      container != null
+      ? 'c:$container'
+      : location != null
+      ? 'l:$location'
+      : house != null
+      ? 'h:$house'
+      : '';
+
+  static String itemPlace(Item item) =>
+      _placeKey(item.containerID, item.locationID, item.houseID);
+
+  static String containerPlace(StorageContainer container) => _placeKey(
+    container.parentContainerID,
+    container.locationID,
+    container.houseID,
+  );
+
+  static String? _placeID(String place, String prefix) =>
+      place.startsWith(prefix) ? place.substring(prefix.length) : null;
+
+  /// False when [place] is [container] itself or somewhere inside it.
+  bool canHoldContainer(String place, StorageContainer container) {
+    final id = _placeID(place, 'c:');
+    if (id == null) return true;
+    final target = this.container(id);
+    return target != null &&
+        target.exportID != container.exportID &&
+        !_containerInside(target, container);
+  }
+
+  void _putContainer(StorageContainer container, String place) => container
+    ..houseID = _placeID(place, 'h:')
+    ..locationID = _placeID(place, 'l:')
+    ..parentContainerID = _placeID(place, 'c:')
+    ..updatedAt = DateTime.now();
+
+  void _putItem(Item item, String place) => item
+    ..houseID = _placeID(place, 'h:')
+    ..locationID = _placeID(place, 'l:')
+    ..containerID = _placeID(place, 'c:')
+    ..updatedAt = DateTime.now();
+
+  /// Moves [items] and [containers] to [place]. A container that would end up
+  /// inside itself stays where it is; returns how many stayed.
+  Future<int> moveAll(
+    String place, {
+    Iterable<Item> items = const [],
+    Iterable<StorageContainer> containers = const [],
+  }) async {
+    for (final item in items) {
+      _putItem(item, place);
+    }
+    var stayed = 0;
+    for (final container in containers) {
+      if (canHoldContainer(place, container)) {
+        _putContainer(container, place);
+      } else {
+        stayed++;
+      }
+    }
+    await commit();
+    return stayed;
+  }
+
+  /// Adds an empty container at [place].
+  Future<StorageContainer> addContainer(String name, String place) async {
+    final container = StorageContainer(name: name);
+    _putContainer(container, place);
+    containers.add(container);
+    await commit();
+    return container;
+  }
+
+  /// Deletes [items] and [containers] with their photos. Whatever else is in
+  /// a deleted container moves out to where that container was.
+  Future<void> deleteAll({
+    Iterable<Item> items = const [],
+    Iterable<StorageContainer> containers = const [],
+  }) async {
+    final goneItems = items.toSet();
+    final gone = {for (final c in containers) c.exportID};
+
+    // Where the contents of a deleted container go: its own place, skipping
+    // up past any container that is being deleted too.
+    String outside(StorageContainer container) {
+      var place = containerPlace(container);
+      final seen = <String>{container.exportID};
+      while (true) {
+        final id = _placeID(place, 'c:');
+        if (id == null || !gone.contains(id) || !seen.add(id)) break;
+        final parent = this.container(id);
+        if (parent == null) break;
+        place = containerPlace(parent);
+      }
+      final id = _placeID(place, 'c:');
+      return id != null && gone.contains(id) ? '' : place;
+    }
+
+    for (final container in containers) {
+      final place = outside(container);
+      for (final item in this.items.where(
+        (i) => i.containerID == container.exportID && !goneItems.contains(i),
+      )) {
+        _putItem(item, place);
+      }
+      for (final inner in this.containers.where(
+        (c) =>
+            c.parentContainerID == container.exportID &&
+            !gone.contains(c.exportID),
+      )) {
+        _putContainer(inner, place);
+      }
+    }
+
+    for (final item in goneItems) {
+      await _removeItem(item);
+    }
+    this.containers.removeWhere((c) => gone.contains(c.exportID));
+    homeLocations.removeWhere((h) => gone.contains(h.ownerContainerID));
+    for (final home in homeLocations.where(
+      (h) => gone.contains(h.containerID),
+    )) {
+      home
+        ..containerID = null
+        ..updatedAt = DateTime.now();
+    }
+    await _removePhotos(photos.where((p) => gone.contains(p.containerID)));
     await commit();
   }
 

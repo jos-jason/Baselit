@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'models.dart';
+import 'selection.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -115,11 +116,14 @@ class BaselitPage extends StatelessWidget {
             ] else
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(
+                  padding: EdgeInsets.fromLTRB(
                     Sizes.pagePadding,
                     8,
                     Sizes.pagePadding,
-                    120,
+                    120 +
+                        ((SelectionScope.maybeOf(context)?.active ?? false)
+                            ? selectionBarSpace
+                            : 0),
                   ),
                   children: [...titleBlock, ...children],
                 ),
@@ -253,6 +257,7 @@ class ListRow extends StatelessWidget {
     this.leading,
     this.trailing,
     this.onTap,
+    this.onLongPress,
     this.destructive = false,
     this.bold = false,
     this.muted = false,
@@ -263,6 +268,7 @@ class ListRow extends StatelessWidget {
   final Widget? leading;
   final Widget? trailing;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final bool destructive;
   final bool bold;
   final bool muted;
@@ -277,6 +283,7 @@ class ListRow extends StatelessWidget {
         : colors.label;
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 52),
         child: Padding(

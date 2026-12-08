@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'bubble_grid.dart';
 import 'forms.dart';
 import 'models.dart';
+import 'selection.dart';
 import 'store.dart';
 import 'tabs.dart';
 import 'theme.dart';
@@ -166,14 +167,18 @@ class UnassignedScreen extends StatelessWidget {
   const UnassignedScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final store = StoreScope.of(context);
-    return BaselitPage(
-      title: 'Unassigned',
-      largeTitle: false,
-      children: _contents(context, store, items: store.unassignedItems),
-    );
-  }
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (items: store.unassignedItems, containers: const []),
+    builder: (context, selectButton) {
+      final store = StoreScope.of(context);
+      return BaselitPage(
+        title: 'Unassigned',
+        largeTitle: false,
+        actions: selectButton,
+        children: _contents(context, store, items: store.unassignedItems),
+      );
+    },
+  );
 }
 
 class HouseDetailScreen extends StatelessWidget {
@@ -181,11 +186,20 @@ class HouseDetailScreen extends StatelessWidget {
   final House house;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (
+      items: store.itemsInHouse(house),
+      containers: store.containersInHouse(house),
+    ),
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     return BaselitPage(
       title: house.name,
       actions: [
+        ...selectButton,
         RoundButton(
           icon: CupertinoIcons.plus,
           onPressed: () async {
@@ -225,10 +239,19 @@ class LocationDetailScreen extends StatelessWidget {
   final Location location;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (
+      items: store.itemsInLocation(location),
+      containers: store.containersInLocation(location),
+    ),
+    builder: _build,
+  );
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     return BaselitPage(
       title: location.name,
+      actions: selectButton,
       header: Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 4),
         child: Breadcrumb(store.locationPath(location)),
@@ -258,11 +281,44 @@ class ContainerDetailScreen extends StatelessWidget {
   final StorageContainer container;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SelectablePage(
+    selectable: (store) => (
+      items: store.itemsInContainer(container),
+      containers: store.subContainers(container),
+    ),
+    builder: _build,
+  );
+
+  /// Moves this container, and everything in it, to another house,
+  /// location, or container.
+  Future<void> _moveContainer(
+    BuildContext context,
+    InventoryStore store,
+  ) async {
+    final place = await pickPlace(
+      context,
+      store,
+      title: 'Move ${container.name} to',
+      moving: [container],
+    );
+    if (place == null) return;
+    await store.moveAll(place, containers: [container]);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Moved to ${store.placeNames()[place] ?? 'Unassigned'}.'),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
     final photos = store.photosFor(containerID: container.exportID);
     return BaselitPage(
       title: container.name,
+      actions: selectButton,
       children: [
         if (photos.isNotEmpty)
           GroupCard(
@@ -280,6 +336,18 @@ class ContainerDetailScreen extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Breadcrumb(store.containerPath(container)),
               ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 22),
+        GroupCard(
+          separatorIndent: 58,
+          children: [
+            ListRow(
+              title: 'Move Container',
+              leading: const RowIcon(CupertinoIcons.arrow_right_arrow_left),
+              trailing: const SizedBox(),
+              onTap: () => _moveContainer(context, store),
             ),
           ],
         ),
