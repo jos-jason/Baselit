@@ -60,7 +60,12 @@ Widget containerRow(
     subtitle: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Breadcrumb(store.containerPath(container)..removeLast()),
+        Breadcrumb(
+          store.containerHouse(container) == null &&
+                  store.container(container.parentContainerID) == null
+              ? ['Unassigned']
+              : (store.containerPath(container)..removeLast()),
+        ),
         if (count > 0) ...[
           const SizedBox(height: 2),
           CountLabel(CupertinoIcons.cube_box, plural(count, 'item')),
@@ -391,6 +396,7 @@ class PlacesTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final unassigned = store.unassignedItems.length;
+    final unassignedBoxes = store.unassignedContainers.length;
     return BaselitPage(
       title: 'Places',
       actions: [
@@ -403,7 +409,7 @@ class PlacesTab extends StatelessWidget {
         ),
       ],
       children: [
-        if (store.houses.isEmpty && unassigned == 0)
+        if (store.houses.isEmpty && unassigned == 0 && unassignedBoxes == 0)
           const EmptyState(
             icon: CupertinoIcons.house,
             title: 'No Places',
@@ -413,15 +419,23 @@ class PlacesTab extends StatelessWidget {
           GroupCard(
             separatorIndent: 74,
             children: [
-              if (unassigned > 0)
+              if (unassigned > 0 || unassignedBoxes > 0)
                 ListRow(
                   title: 'Unassigned',
                   bold: true,
                   leading: const IconTile(icon: CupertinoIcons.question_square),
-                  subtitle: CountLabel(
-                    CupertinoIcons.cube_box,
-                    plural(unassigned, 'item'),
-                  ),
+                  subtitle: unassignedBoxes == 0
+                      ? CountLabel(
+                          CupertinoIcons.cube_box,
+                          plural(unassigned, 'item'),
+                        )
+                      : CountLabel(
+                          CupertinoIcons.archivebox,
+                          [
+                            plural(unassignedBoxes, 'container'),
+                            if (unassigned > 0) plural(unassigned, 'item'),
+                          ].join(', '),
+                        ),
                   onTap: () => push(context, const UnassignedScreen()),
                 ),
               for (final house in store.sortedHouses)

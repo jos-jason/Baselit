@@ -168,14 +168,20 @@ class UnassignedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SelectablePage(
-    selectable: (store) => (items: store.unassignedItems, containers: const []),
+    selectable: (store) =>
+        (items: store.unassignedItems, containers: store.unassignedContainers),
     builder: (context, selectButton) {
       final store = StoreScope.of(context);
       return BaselitPage(
         title: 'Unassigned',
         largeTitle: false,
         actions: selectButton,
-        children: _contents(context, store, items: store.unassignedItems),
+        children: _contents(
+          context,
+          store,
+          containers: store.unassignedContainers,
+          items: store.unassignedItems,
+        ),
       );
     },
   );

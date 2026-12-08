@@ -74,6 +74,55 @@ void main() {
     expect(InventoryStore.itemPlace(drill), 'l:${garage.exportID}');
   });
 
+  test('moving an unassigned container takes everything in it along', () async {
+    final crate = StorageContainer(name: 'Crate');
+    final jar = StorageContainer(
+      name: 'Jar',
+      parentContainerID: crate.exportID,
+    );
+    final hammer = Item(name: 'Hammer', containerID: crate.exportID);
+    final nails = Item(name: 'Nails', containerID: jar.exportID);
+    final loose = Item(name: 'Tape');
+    store
+      ..containers.addAll([crate, jar])
+      ..items.addAll([hammer, nails, loose]);
+
+    // Unassigned lists the crate, and only loose items beside it.
+    expect(store.unassignedContainers, [crate]);
+    expect(store.unassignedItems, [loose]);
+    expect(store.itemPath(nails), ['Crate', 'Jar']);
+
+    await store.moveAll('l:${garage.exportID}', containers: [crate]);
+
+    expect(store.unassignedContainers, isEmpty);
+    expect(store.unassignedItems, [loose]);
+    expect(store.itemPath(hammer), ['Home', 'Garage', 'Crate']);
+    expect(store.itemPath(nails), ['Home', 'Garage', 'Crate', 'Jar']);
+    expect(store.containerPath(jar), ['Home', 'Garage', 'Crate', 'Jar']);
+    for (final item in [hammer, nails]) {
+      expect(store.itemHouse(item), house);
+    }
+    expect(store.containerLocation(jar), garage);
+    expect(store.itemsWithinLocation(garage), containsAll([hammer, nails]));
+    // Only the crate itself changed; its contents still just point at it.
+    expect(InventoryStore.itemPlace(nails), 'c:${jar.exportID}');
+  });
+
+  test('a container decides where its contents are over any old place they '
+      'still carry', () async {
+    final other = House(name: 'Cabin');
+    store.houses.add(other);
+    // Left over from before it went in the bin.
+    drill
+      ..houseID = other.exportID
+      ..locationID = null;
+    bin.houseID = other.exportID;
+    expect(store.itemHouse(drill), house);
+    expect(store.containerHouse(bin), house);
+    expect(store.itemPath(drill), ['Home', 'Garage', 'Shelf', 'Bin']);
+    expect(store.unassignedItems, isEmpty);
+  });
+
   test('deleting one container keeps the one inside it', () async {
     await store.deleteAll(containers: [shelf]);
     expect(store.containers, [bin]);

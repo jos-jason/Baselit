@@ -126,32 +126,34 @@ class InventoryStore extends ChangeNotifier {
     return null;
   }
 
-  Location? containerLocation(StorageContainer container) {
+  /// The outermost container that [container] sits in (itself if it is in
+  /// no other). Only that one's own place counts: anything inside a container
+  /// is wherever its container is, even if it still carries an old place of
+  /// its own, so moving a container takes everything in it along.
+  StorageContainer outermostContainer(StorageContainer container) {
     var current = container;
-    final seen = <String>{};
-    while (seen.add(current.exportID)) {
-      if (current.locationID != null) return location(current.locationID);
+    final seen = {container.exportID};
+    while (true) {
       final parent = this.container(current.parentContainerID);
-      if (parent == null) return null;
+      if (parent == null || !seen.add(parent.exportID)) return current;
       current = parent;
     }
-    return null;
   }
 
+  Location? containerLocation(StorageContainer container) =>
+      location(outermostContainer(container).locationID);
+
   House? containerHouse(StorageContainer container) {
-    if (container.houseID != null) return house(container.houseID);
-    final location = containerLocation(container);
-    if (location != null) return locationHouse(location);
-    final parent = this.container(container.parentContainerID);
-    return parent == null ? null : containerHouse(parent);
+    final outer = outermostContainer(container);
+    final location = this.location(outer.locationID);
+    return location != null ? locationHouse(location) : house(outer.houseID);
   }
 
   House? itemHouse(Item item) {
-    if (item.houseID != null) return house(item.houseID);
     final container = this.container(item.containerID);
     if (container != null) return containerHouse(container);
     final location = this.location(item.locationID);
-    return location == null ? null : locationHouse(location);
+    return location != null ? locationHouse(location) : house(item.houseID);
   }
 
   // MARK: - Breadcrumbs (same order as iOS: house › location › container)
@@ -263,8 +265,23 @@ class InventoryStore extends ChangeNotifier {
     (i) => i.name,
   );
 
-  List<Item> get unassignedItems =>
-      _sorted(items.where((i) => itemHouse(i) == null), (i) => i.name);
+  /// Items in no house and in no container (those in an unassigned
+  /// container are listed inside it).
+  List<Item> get unassignedItems => _sorted(
+    items.where(
+      (i) => container(i.containerID) == null && itemHouse(i) == null,
+    ),
+    (i) => i.name,
+  );
+
+  /// Outermost containers in no house.
+  List<StorageContainer> get unassignedContainers => _sorted(
+    containers.where(
+      (c) =>
+          container(c.parentContainerID) == null && containerHouse(c) == null,
+    ),
+    (c) => c.name,
+  );
 
   List<StorageContainer> get sortedContainers =>
       _sorted(containers, (c) => c.name);
@@ -435,8 +452,7 @@ class InventoryStore extends ChangeNotifier {
     '': 'Unassigned',
     for (final h in houses) 'h:${h.exportID}': h.name,
     for (final l in locations) 'l:${l.exportID}': locationPath(l).join(' › '),
-    for (final c in containers)
-      'c:${c.exportID}': containerPath(c).join(' › '),
+    for (final c in containers) 'c:${c.exportID}': containerPath(c).join(' › '),
   };
 
   static String _placeKey(String? container, String? location, String? house) =>
