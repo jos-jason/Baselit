@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import 'forms.dart';
 import 'models.dart';
+import 'place_picker.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -219,11 +220,16 @@ class _SelectionBar extends StatelessWidget {
 
   Future<void> _move(BuildContext context) async {
     final items = _items, containers = _containers;
+    final places = {
+      ...items.map(InventoryStore.itemPlace),
+      ...containers.map(InventoryStore.containerPlace),
+    };
     final place = await pickPlace(
       context,
       store,
       title: 'Move ${_describe(items.length, containers.length)} to',
       moving: containers,
+      current: places.length == 1 ? places.first : null,
     );
     if (place == null) return;
     final stayed = await store.moveAll(
@@ -414,191 +420,6 @@ class _SelectionBar extends StatelessWidget {
                   destructive: true,
                 ),
               ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Asks where to put something: Unassigned, or any house, location, or
-/// container, with a search field. Leaves out containers that any of
-/// [moving] can't go into (itself, or one inside it). Returns a place key.
-Future<String?> pickPlace(
-  BuildContext context,
-  InventoryStore store, {
-  required String title,
-  List<StorageContainer> moving = const [],
-}) => showModalBottomSheet<String>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: true,
-  backgroundColor: context.colors.background,
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(Radii.card)),
-  ),
-  builder: (_) => _PlacePicker(store: store, title: title, moving: moving),
-);
-
-class _PlacePicker extends StatefulWidget {
-  const _PlacePicker({
-    required this.store,
-    required this.title,
-    required this.moving,
-  });
-
-  final InventoryStore store;
-  final String title;
-  final List<StorageContainer> moving;
-
-  @override
-  State<_PlacePicker> createState() => _PlacePickerState();
-}
-
-class _PlacePickerState extends State<_PlacePicker> {
-  final _query = TextEditingController();
-
-  late final List<({String key, IconData icon, List<String> path})> _places =
-      () {
-        final store = widget.store;
-        final places = [
-          for (final h in store.houses)
-            (
-              key: 'h:${h.exportID}',
-              icon: CupertinoIcons.house,
-              path: [h.name],
-            ),
-          for (final l in store.locations)
-            (
-              key: 'l:${l.exportID}',
-              icon: CupertinoIcons.map_pin,
-              path: store.locationPath(l),
-            ),
-          for (final c in store.containers)
-            if (widget.moving.every(
-              (m) => store.canHoldContainer('c:${c.exportID}', m),
-            ))
-              (
-                key: 'c:${c.exportID}',
-                icon: CupertinoIcons.archivebox,
-                path: store.containerPath(c),
-              ),
-        ];
-        String sortKey(List<String> path) => path.join(' › ').toLowerCase();
-        places.sort((a, b) => sortKey(a.path).compareTo(sortKey(b.path)));
-        return [
-          (
-            key: '',
-            icon: CupertinoIcons.question_square,
-            path: const ['Unassigned'],
-          ),
-          ...places,
-        ];
-      }();
-
-  @override
-  void dispose() {
-    _query.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final q = _query.text.trim().toLowerCase();
-    final shown = q.isEmpty
-        ? _places
-        : _places
-              .where((p) => p.path.join(' › ').toLowerCase().contains(q))
-              .toList();
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.85,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    widget.title,
-                    style: TextStyles.headline(context),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.pop(context),
-                  child: const Text('Cancel'),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              decoration: BoxDecoration(
-                color: colors.searchFill,
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Row(
-                children: [
-                  Icon(CupertinoIcons.search, size: 18, color: colors.label),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextField(
-                      controller: _query,
-                      autofocus: false,
-                      onChanged: (_) => setState(() {}),
-                      style: TextStyles.body(context),
-                      cursorColor: colors.label,
-                      decoration: const InputDecoration(
-                        hintText: 'Search places...',
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(Radii.card),
-                ),
-                child: ColoredBox(
-                  color: colors.card,
-                  child: ListView.separated(
-                    padding: EdgeInsets.only(
-                      bottom: MediaQuery.paddingOf(context).bottom + 16,
-                    ),
-                    itemCount: shown.length,
-                    separatorBuilder: (_, _) => Divider(
-                      height: 0.5,
-                      thickness: 0.5,
-                      indent: 74,
-                      color: colors.separator,
-                    ),
-                    itemBuilder: (context, index) {
-                      final place = shown[index];
-                      return ListRow(
-                        title: place.path.last,
-                        bold: place.key.startsWith('h:'),
-                        leading: IconTile(icon: place.icon),
-                        subtitle: place.path.length > 1
-                            ? Breadcrumb(
-                                place.path.sublist(0, place.path.length - 1),
-                              )
-                            : null,
-                        trailing: const SizedBox(),
-                        onTap: () => Navigator.pop(context, place.key),
-                      );
-                    },
-                  ),
-                ),
-              ),
             ),
           ],
         ),

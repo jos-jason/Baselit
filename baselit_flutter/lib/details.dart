@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'bubble_grid.dart';
 import 'forms.dart';
 import 'models.dart';
+import 'place_picker.dart';
 import 'selection.dart';
 import 'store.dart';
 import 'tabs.dart';
@@ -306,6 +307,7 @@ class ContainerDetailScreen extends StatelessWidget {
       store,
       title: 'Move ${container.name} to',
       moving: [container],
+      current: InventoryStore.containerPlace(container),
     );
     if (place == null) return;
     await store.moveAll(place, containers: [container]);
@@ -324,7 +326,22 @@ class ContainerDetailScreen extends StatelessWidget {
     final photos = store.photosFor(containerID: container.exportID);
     return BaselitPage(
       title: container.name,
-      actions: selectButton,
+      actions: [
+        ...selectButton,
+        RoundButton(
+          icon: CupertinoIcons.plus,
+          onPressed: () async {
+            final name = await askForName(
+              context,
+              'New Container',
+              'Container name',
+            );
+            if (name != null) {
+              await store.addContainer(name, 'c:${container.exportID}');
+            }
+          },
+        ),
+      ],
       children: [
         if (photos.isNotEmpty)
           GroupCard(

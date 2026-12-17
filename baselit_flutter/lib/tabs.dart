@@ -8,6 +8,7 @@ import 'details.dart';
 import 'forms.dart';
 import 'models.dart';
 import 'scanner.dart';
+import 'place_picker.dart';
 import 'selection.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -472,13 +473,32 @@ class ContainersTab extends StatelessWidget {
     final containers = store.sortedContainers;
     return BaselitPage(
       title: 'Containers',
-      actions: selectButton,
+      actions: [
+        ...selectButton,
+        RoundButton(
+          icon: CupertinoIcons.plus,
+          onPressed: () async {
+            final name = await askForName(
+              context,
+              'New Container',
+              'Container name',
+            );
+            if (name == null || !context.mounted) return;
+            final place = await pickPlace(
+              context,
+              store,
+              title: 'Where should $name go?',
+            );
+            if (place != null) await store.addContainer(name, place);
+          },
+        ),
+      ],
       children: [
         if (containers.isEmpty)
           const EmptyState(
             icon: CupertinoIcons.archivebox,
             title: 'No Containers',
-            message: 'Containers you add on iPhone appear here after you import a backup.',
+            message: 'Add a container, or import a backup from Settings on the Search tab.',
           )
         else
           GroupCard(

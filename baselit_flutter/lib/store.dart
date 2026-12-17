@@ -641,10 +641,12 @@ class InventoryStore extends ChangeNotifier {
 
   // MARK: - Backups
 
-  /// Replaces everything with the contents of an iOS (or Flutter) backup.
+  /// Replaces everything with the contents of an iOS (or Flutter) backup, or
+  /// with [merge] adds only the records this device doesn't already have
+  /// (matched by ID) and keeps everything else as it is.
   /// [path] can be the backup .zip, an unzipped backup folder, or the
   /// `baselit_backup.json` inside one (photos are read from beside it).
-  Future<String> importBackup(String path) async {
+  Future<String> importBackup(String path, {bool merge = false}) async {
     final List<int> json;
     final photoFiles = <String, Future<List<int>> Function()>{};
 
@@ -687,19 +689,73 @@ class InventoryStore extends ChangeNotifier {
       }
     }
 
-    _readManifest(jsonDecode(utf8.decode(json)));
-
-    if (await _photosDir.exists()) await _photosDir.delete(recursive: true);
+    final manifest = jsonDecode(utf8.decode(json)) as Map<String, dynamic>;
+    // Photo files to write: all of them, or just those of newly added photos.
+    Set<String>? wanted;
+    if (merge) {
+      wanted = _mergeManifest(manifest);
+    } else {
+      _readManifest(manifest);
+      if (await _photosDir.exists()) await _photosDir.delete(recursive: true);
+    }
     await _photosDir.create(recursive: true);
     var photoCount = 0;
     for (final MapEntry(key: name, value: read) in photoFiles.entries) {
       if (name.isEmpty || name.startsWith('.')) continue;
+      if (wanted != null && !wanted.contains(name)) continue;
       await File('${_photosDir.path}/$name').writeAsBytes(await read());
       photoCount++;
     }
     await commit();
     return '${houses.length} houses, ${locations.length} locations, '
         '${containers.length} containers, ${items.length} items, $photoCount photos';
+  }
+
+  /// Adds the records in [json] whose IDs aren't here yet. Returns the
+  /// filenames of the photos that were added.
+  Set<String> _mergeManifest(Map<String, dynamic> json) {
+    final current = (
+      houses,
+      locations,
+      containers,
+      items,
+      photos,
+      homeLocations,
+    );
+    _readManifest(json);
+    final incoming = (
+      houses,
+      locations,
+      containers,
+      items,
+      photos,
+      homeLocations,
+    );
+    houses = current.$1;
+    locations = current.$2;
+    containers = current.$3;
+    items = current.$4;
+    photos = current.$5;
+    homeLocations = current.$6;
+
+    void add<T>(List<T> mine, List<T> theirs, String Function(T) id) {
+      final known = {for (final e in mine) id(e).toLowerCase()};
+      for (final e in theirs) {
+        if (known.add(id(e).toLowerCase())) mine.add(e);
+      }
+    }
+
+    final knownPhotos = {for (final p in photos) p.exportID.toLowerCase()};
+    add(houses, incoming.$1, (e) => e.exportID);
+    add(locations, incoming.$2, (e) => e.exportID);
+    add(containers, incoming.$3, (e) => e.exportID);
+    add(items, incoming.$4, (e) => e.exportID);
+    add(photos, incoming.$5, (e) => e.exportID);
+    add(homeLocations, incoming.$6, (e) => e.exportID);
+    return {
+      for (final p in incoming.$5)
+        if (!knownPhotos.contains(p.exportID.toLowerCase())) p.filename,
+    };
   }
 
   static const _backupJson = 'baselit_backup.json';

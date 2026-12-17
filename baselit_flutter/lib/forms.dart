@@ -7,6 +7,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'models.dart';
+import 'place_picker.dart';
 import 'store.dart';
 import 'sync.dart';
 import 'sync_settings.dart';
@@ -68,8 +69,8 @@ Future<bool> confirmDelete(BuildContext context, String name) async =>
     ) ??
     false;
 
-/// Adds or edits an item. Places are chosen from one list of every house,
-/// location, and container, shown by their full path.
+/// Adds or edits an item. Its place is picked level by level (house,
+/// location, container), or found with a search across every level.
 class ItemFormScreen extends StatefulWidget {
   const ItemFormScreen({super.key, this.item});
   final Item? item;
@@ -139,23 +140,15 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final colors = context.colors;
-    final places = <String, String>{
-      '': 'Unassigned',
-      for (final h in store.sortedHouses) 'h:${h.exportID}': h.name,
-      for (final l in store.locations)
-        'l:${l.exportID}': store.locationPath(l).join(' › '),
-      for (final c in store.containers)
-        'c:${c.exportID}': store.containerPath(c).join(' › '),
-    };
+    final places = store.placeNames();
     if (!places.containsKey(_place)) _place = '';
-    final sortedPlaces = places.entries.toList()
-      ..sort(
-        (a, b) => a.key.isEmpty
-            ? -1
-            : b.key.isEmpty
-            ? 1
-            : a.value.compareTo(b.value),
-      );
+    final id = _place.isEmpty ? '' : _place.substring(2);
+    final path = switch (_place.isEmpty ? '' : _place[0]) {
+      'h' => [store.house(id)!.name],
+      'l' => store.locationPath(store.location(id)!),
+      'c' => store.containerPath(store.container(id)!),
+      _ => const ['Unassigned'],
+    };
 
     return BaselitPage(
       title: widget.item == null ? 'New Item' : 'Edit Item',
@@ -180,30 +173,35 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
         const SectionHeader('Stored In'),
         GroupCard(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _place,
-                  isExpanded: true,
-                  borderRadius: BorderRadius.circular(18),
-                  dropdownColor: colors.card,
-                  icon: Icon(
-                    CupertinoIcons.chevron_up_chevron_down,
-                    size: 16,
-                    color: colors.secondaryLabel,
-                  ),
-                  style: TextStyles.body(context),
-                  items: [
-                    for (final p in sortedPlaces)
-                      DropdownMenuItem(
-                        value: p.key,
-                        child: Text(p.value, overflow: TextOverflow.ellipsis),
-                      ),
-                  ],
-                  onChanged: (value) => setState(() => _place = value ?? ''),
-                ),
+            ListRow(
+              title: path.last,
+              leading: RowIcon(
+                _place.startsWith('c:')
+                    ? CupertinoIcons.archivebox
+                    : _place.startsWith('l:')
+                    ? CupertinoIcons.map_pin
+                    : _place.startsWith('h:')
+                    ? CupertinoIcons.house
+                    : CupertinoIcons.question_square,
               ),
+              subtitle: path.length > 1
+                  ? Breadcrumb(path.sublist(0, path.length - 1))
+                  : null,
+              trailing: Icon(
+                CupertinoIcons.chevron_up_chevron_down,
+                size: 16,
+                color: colors.secondaryLabel,
+              ),
+              onTap: () async {
+                final place = await pickPlace(
+                  context,
+                  store,
+                  title:
+                      'Store ${_name.text.trim().isEmpty ? 'item' : _name.text.trim()} in',
+                  current: _place,
+                );
+                if (place != null) setState(() => _place = place);
+              },
             ),
           ],
         ),
@@ -273,29 +271,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ))?.path;
     if (path == null || !mounted) return;
-    final confirmed = await showDialog<bool>(
+    // true = merge, false = replace everything, null = cancel
+    final merge = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Replace everything?', style: TextStyles.headline(context)),
+        title: Text('Import backup', style: TextStyles.headline(context)),
         content: const Text(
-          'Importing replaces all houses, items, and photos on this device with the backup.',
+          'Merge adds what this device doesn\'t have yet and keeps everything '
+          'else. Replace everything deletes all houses, items, and photos on '
+          'this device first.',
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Replace everything'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Import'),
+            child: const Text('Merge'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
+    if (merge == null) return;
     setState(() => _busy = true);
     try {
-      _say('Imported ${await store.importBackup(path)}.');
+      _say('Imported ${await store.importBackup(path, merge: merge)}.');
     } catch (error) {
       _say('Import failed: $error');
     } finally {
