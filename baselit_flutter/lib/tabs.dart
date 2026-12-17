@@ -123,7 +123,18 @@ class _SearchTabState extends State<SearchTab> {
             CheckedPopupMenuItem(
               value: h.exportID,
               checked: _houseID == h.exportID,
-              child: Text(h.name),
+              child: Row(
+                children: [
+                  PlaceTile(
+                    store,
+                    'h:${h.exportID}',
+                    icon: CupertinoIcons.house,
+                    size: 30,
+                  ),
+                  const SizedBox(width: 10),
+                  Flexible(child: Text(h.name)),
+                ],
+              ),
             ),
         ],
         child: IgnorePointer(
@@ -346,7 +357,11 @@ class _SearchTabState extends State<SearchTab> {
               for (final h in houses)
                 ListRow(
                   title: h.name,
-                  leading: const IconTile(icon: CupertinoIcons.house),
+                  leading: PlaceTile(
+                    store,
+                    'h:${h.exportID}',
+                    icon: CupertinoIcons.house,
+                  ),
                   onTap: () => push(context, HouseDetailScreen(house: h)),
                 ),
             ],
@@ -360,7 +375,11 @@ class _SearchTabState extends State<SearchTab> {
               for (final l in locations)
                 ListRow(
                   title: l.name,
-                  leading: const IconTile(icon: CupertinoIcons.map_pin),
+                  leading: PlaceTile(
+                    store,
+                    'l:${l.exportID}',
+                    icon: CupertinoIcons.map_pin,
+                  ),
                   subtitle: Breadcrumb(store.locationPath(l)..removeLast()),
                   onTap: () => push(context, LocationDetailScreen(location: l)),
                 ),
@@ -443,7 +462,11 @@ class PlacesTab extends StatelessWidget {
                 ListRow(
                   title: house.name,
                   bold: true,
-                  leading: const IconTile(icon: CupertinoIcons.house),
+                  leading: PlaceTile(
+                    store,
+                    'h:${house.exportID}',
+                    icon: CupertinoIcons.house,
+                  ),
                   subtitle: CountLabel(
                     CupertinoIcons.map_pin,
                     plural(store.topLocations(house).length, 'location'),

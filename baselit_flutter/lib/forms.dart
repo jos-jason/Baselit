@@ -14,6 +14,20 @@ import 'sync_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+/// Asks for an image file, or returns null if the user cancels.
+Future<File?> pickImage() async {
+  final file = await openFile(
+    acceptedTypeGroups: [
+      const XTypeGroup(
+        label: 'Images',
+        extensions: ['jpg', 'jpeg', 'png', 'heic', 'webp'],
+        uniformTypeIdentifiers: ['public.image'],
+      ),
+    ],
+  );
+  return file == null ? null : File(file.path);
+}
+
 Future<String?> askForName(
   BuildContext context,
   String title,
@@ -123,16 +137,9 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   }
 
   Future<void> _addPhoto(InventoryStore store) async {
-    final file = await openFile(
-      acceptedTypeGroups: [
-        const XTypeGroup(
-          label: 'Images',
-          extensions: ['jpg', 'jpeg', 'png', 'heic', 'webp'],
-        ),
-      ],
-    );
+    final file = await pickImage();
     if (file != null) {
-      await store.addPhoto(File(file.path), itemID: widget.item!.exportID);
+      await store.addPhoto(file, itemID: widget.item!.exportID);
     }
   }
 
@@ -175,8 +182,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
           children: [
             ListRow(
               title: path.last,
-              leading: RowIcon(
-                _place.startsWith('c:')
+              leading: PlaceTile(
+                store,
+                _place,
+                icon: _place.startsWith('c:')
                     ? CupertinoIcons.archivebox
                     : _place.startsWith('l:')
                     ? CupertinoIcons.map_pin

@@ -264,18 +264,22 @@ private struct LocationRow: View {
     let location: Location
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(location.name)
-                .font(.headline)
-            HStack(spacing: 12) {
-                if !location.subLocations.isEmpty {
-                    Label("\(location.subLocations.count) sub-locations", systemImage: "mappin")
+        HStack(spacing: 12) {
+            ThumbnailView(photos: location.photos, placeholderIcon: "mappin")
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(location.name)
+                    .font(.headline)
+                HStack(spacing: 12) {
+                    if !location.subLocations.isEmpty {
+                        Label("\(location.subLocations.count) sub-locations", systemImage: "mappin")
+                    }
+                    Label("\(location.containers.count) containers", systemImage: "archivebox")
+                    Label("\(location.items.count) items", systemImage: "shippingbox")
                 }
-                Label("\(location.containers.count) containers", systemImage: "archivebox")
-                Label("\(location.items.count) items", systemImage: "shippingbox")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
         }
         .padding(.vertical, 2)
     }

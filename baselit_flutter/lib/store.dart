@@ -348,15 +348,35 @@ class InventoryStore extends ChangeNotifier {
 
   // MARK: - Photos
 
-  List<Photo> photosFor({String? itemID, String? containerID}) =>
+  List<Photo> photosFor({
+    String? itemID,
+    String? containerID,
+    String? houseID,
+    String? locationID,
+  }) =>
       photos
           .where(
             (p) =>
                 (itemID != null && p.itemID == itemID) ||
-                (containerID != null && p.containerID == containerID),
+                (containerID != null && p.containerID == containerID) ||
+                (houseID != null && p.houseID == houseID) ||
+                (locationID != null && p.locationID == locationID),
           )
           .toList()
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+  /// The first photo of a house, location, or container, given its place key
+  /// (`h:`, `l:`, or `c:` followed by the ID).
+  Photo? coverPhoto(String place) {
+    if (place.length < 2) return null;
+    final id = place.substring(2);
+    return switch (place[0]) {
+      'h' => photosFor(houseID: id),
+      'l' => photosFor(locationID: id),
+      'c' => photosFor(containerID: id),
+      _ => const <Photo>[],
+    }.firstOrNull;
+  }
 
   File photoFile(Photo photo) => File('${_photosDir.path}/${photo.filename}');
 
@@ -364,12 +384,19 @@ class InventoryStore extends ChangeNotifier {
     File source, {
     String? itemID,
     String? containerID,
+    String? houseID,
+    String? locationID,
   }) async {
     final id = newID();
     final extension = source.path.split('.').last.toLowerCase();
     final filename = 'photo_$id.${extension.length <= 4 ? extension : 'jpg'}';
     await source.copy('${_photosDir.path}/$filename');
-    final existing = photosFor(itemID: itemID, containerID: containerID);
+    final existing = photosFor(
+      itemID: itemID,
+      containerID: containerID,
+      houseID: houseID,
+      locationID: locationID,
+    );
     photos.add(
       Photo(
         exportID: id,
@@ -377,6 +404,8 @@ class InventoryStore extends ChangeNotifier {
         sortOrder: existing.isEmpty ? 0 : existing.last.sortOrder + 1,
         itemID: itemID,
         containerID: containerID,
+        houseID: houseID,
+        locationID: locationID,
       ),
     );
     await commit();

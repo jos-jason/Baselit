@@ -592,3 +592,26 @@ class FieldRow extends StatelessWidget {
     ),
   );
 }
+
+/// The tile beside a house, location, or container: its first photo, or [icon].
+class PlaceTile extends StatelessWidget {
+  const PlaceTile(
+    this.store,
+    this.place, {
+    super.key,
+    required this.icon,
+    this.size = Sizes.tile,
+  });
+  final InventoryStore store;
+  final String place;
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => IconTile(
+    icon: icon,
+    photo: store.coverPhoto(place),
+    store: store,
+    size: size,
+  );
+}

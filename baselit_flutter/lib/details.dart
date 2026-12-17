@@ -1,5 +1,7 @@
 // Detail screens for houses, locations, containers, and items.
 
+import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -29,7 +31,11 @@ List<Widget> _contents(
         for (final l in locations)
           ListRow(
             title: l.name,
-            leading: const IconTile(icon: CupertinoIcons.map_pin),
+            leading: PlaceTile(
+              store,
+              'l:${l.exportID}',
+              icon: CupertinoIcons.map_pin,
+            ),
             subtitle: CountLabel(
               CupertinoIcons.cube_box,
               plural(store.itemsInLocation(l).length, 'item'),
@@ -59,6 +65,34 @@ List<Widget> _contents(
       title: 'Empty',
       message: 'Nothing is stored here yet.',
     ),
+];
+
+/// A house's or location's photos, and the row that adds one.
+List<Widget> _placePhotos(
+  InventoryStore store,
+  List<Photo> photos,
+  Future<void> Function(File file) add,
+) => [
+  if (photos.isNotEmpty) ...[
+    GroupCard(
+      children: [PhotoStrip(store: store, photos: photos)],
+    ),
+    const SizedBox(height: 12),
+  ],
+  GroupCard(
+    children: [
+      ListRow(
+        title: 'Add Photo',
+        leading: const RowIcon(CupertinoIcons.photo),
+        trailing: const SizedBox(),
+        onTap: () async {
+          final file = await pickImage();
+          if (file != null) await add(file);
+        },
+      ),
+    ],
+  ),
+  const SizedBox(height: 22),
 ];
 
 /// The "View All Items & Containers" row that opens a full-screen bubble grid.
@@ -220,6 +254,11 @@ class HouseDetailScreen extends StatelessWidget {
         ),
       ],
       children: [
+        ..._placePhotos(
+          store,
+          store.photosFor(houseID: house.exportID),
+          (file) => store.addPhoto(file, houseID: house.exportID),
+        ),
         if (house.address?.isNotEmpty ?? false)
           GroupCard(children: [ValueRow('Address', house.address!)]),
         _notes(context, house.notes),
@@ -264,6 +303,11 @@ class LocationDetailScreen extends StatelessWidget {
         child: Breadcrumb(store.locationPath(location)),
       ),
       children: [
+        ..._placePhotos(
+          store,
+          store.photosFor(locationID: location.exportID),
+          (file) => store.addPhoto(file, locationID: location.exportID),
+        ),
         _notes(context, location.notes),
         _viewAllRow(
           context,

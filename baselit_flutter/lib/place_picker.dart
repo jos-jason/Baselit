@@ -387,7 +387,7 @@ class _PlacePickerState extends State<_PlacePicker> {
     return ListRow(
       title: place.name,
       bold: place.key.startsWith('h:'),
-      leading: IconTile(icon: place.icon),
+      leading: PlaceTile(widget.store, place.key, icon: place.icon),
       subtitle: subtitle != null
           ? Breadcrumb(subtitle)
           : holdsCurrent
