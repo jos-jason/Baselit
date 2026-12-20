@@ -620,8 +620,15 @@ class InventoryStore extends ChangeNotifier {
     await commit();
   }
 
-  Future<void> addLocation(String name, House house) async {
-    locations.add(Location(name: name, houseID: house.exportID));
+  /// Adds a location to [house], inside [parent] when it is a sub-location.
+  Future<void> addLocation(String name, House house, {Location? parent}) async {
+    locations.add(
+      Location(
+        name: name,
+        houseID: house.exportID,
+        parentLocationID: parent?.exportID,
+      ),
+    );
     await commit();
   }
 

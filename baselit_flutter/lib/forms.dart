@@ -86,8 +86,11 @@ Future<bool> confirmDelete(BuildContext context, String name) async =>
 /// Adds or edits an item. Its place is picked level by level (house,
 /// location, container), or found with a search across every level.
 class ItemFormScreen extends StatefulWidget {
-  const ItemFormScreen({super.key, this.item});
+  const ItemFormScreen({super.key, this.item, this.place = ''});
   final Item? item;
+
+  /// Where a new item starts out, as a place key.
+  final String place;
 
   @override
   State<ItemFormScreen> createState() => _ItemFormScreenState();
@@ -105,7 +108,9 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   late final _model = TextEditingController(text: widget.item?.model);
   late final _condition = TextEditingController(text: widget.item?.condition);
   late final _notes = TextEditingController(text: widget.item?.notes);
-  late String _place = _placeKey(widget.item);
+  late String _place = widget.item == null
+      ? widget.place
+      : _placeKey(widget.item);
 
   static String _placeKey(Item? item) {
     if (item?.containerID != null) return 'c:${item!.containerID}';

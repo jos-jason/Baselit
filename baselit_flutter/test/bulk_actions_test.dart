@@ -129,4 +129,12 @@ void main() {
     expect(InventoryStore.containerPlace(bin), 'l:${garage.exportID}');
     expect(drill.containerID, bin.exportID);
   });
+
+  test('adds a sub-location inside a location', () async {
+    await store.addLocation('Workbench', house, parent: garage);
+    final bench = store.locations.last;
+    expect(store.subLocations(garage), [bench]);
+    expect(store.topLocations(house), [garage]);
+    expect(store.locationPath(bench), ['Home', 'Garage', 'Workbench']);
+  });
 }

@@ -222,6 +222,71 @@ class UnassignedScreen extends StatelessWidget {
   );
 }
 
+/// The plus button on a house, location or container: a menu of what can
+/// be added there. A location offers sub-locations first.
+class _AddButton extends StatelessWidget {
+  const _AddButton({required this.place, this.house, this.location});
+  final String place;
+
+  /// Set to offer new locations in this house (under [location], if set).
+  final House? house;
+  final Location? location;
+
+  Future<void> _add(BuildContext context, String kind) async {
+    final store = StoreScope.of(context);
+    switch (kind) {
+      case 'location':
+        final name = await askForName(
+          context,
+          location == null ? 'New Location' : 'New Sub-location',
+          location == null ? 'Location name' : 'Sub-location name',
+        );
+        if (name != null) {
+          await store.addLocation(name, house!, parent: location);
+        }
+      case 'container':
+        final name = await askForName(
+          context,
+          'New Container',
+          'Container name',
+        );
+        if (name != null) await store.addContainer(name, place);
+      case 'item':
+        push(context, ItemFormScreen(place: place));
+    }
+  }
+
+  PopupMenuItem<String> _option(String value, IconData icon, String label) =>
+      PopupMenuItem(
+        value: value,
+        child: Row(
+          children: [RowIcon(icon), const SizedBox(width: 10), Text(label)],
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Add',
+    position: PopupMenuPosition.under,
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    color: context.colors.card,
+    onSelected: (kind) => _add(context, kind),
+    itemBuilder: (_) => [
+      if (house != null)
+        _option(
+          'location',
+          CupertinoIcons.map_pin,
+          location == null ? 'Location' : 'Sub-location',
+        ),
+      _option('container', CupertinoIcons.archivebox, 'Container'),
+      _option('item', CupertinoIcons.cube_box, 'Item'),
+    ],
+    child: IgnorePointer(
+      child: RoundButton(icon: CupertinoIcons.plus, onPressed: () {}),
+    ),
+  );
+}
+
 class HouseDetailScreen extends StatelessWidget {
   const HouseDetailScreen({super.key, required this.house});
   final House house;
@@ -241,17 +306,7 @@ class HouseDetailScreen extends StatelessWidget {
       title: house.name,
       actions: [
         ...selectButton,
-        RoundButton(
-          icon: CupertinoIcons.plus,
-          onPressed: () async {
-            final name = await askForName(
-              context,
-              'New Location',
-              'Location name',
-            );
-            if (name != null) await store.addLocation(name, house);
-          },
-        ),
+        _AddButton(place: 'h:${house.exportID}', house: house),
       ],
       children: [
         ..._placePhotos(
@@ -297,7 +352,14 @@ class LocationDetailScreen extends StatelessWidget {
     final store = StoreScope.of(context);
     return BaselitPage(
       title: location.name,
-      actions: selectButton,
+      actions: [
+        ...selectButton,
+        _AddButton(
+          place: 'l:${location.exportID}',
+          house: store.locationHouse(location),
+          location: location,
+        ),
+      ],
       header: Padding(
         padding: const EdgeInsets.only(left: 4, bottom: 4),
         child: Breadcrumb(store.locationPath(location)),
@@ -372,19 +434,7 @@ class ContainerDetailScreen extends StatelessWidget {
       title: container.name,
       actions: [
         ...selectButton,
-        RoundButton(
-          icon: CupertinoIcons.plus,
-          onPressed: () async {
-            final name = await askForName(
-              context,
-              'New Container',
-              'Container name',
-            );
-            if (name != null) {
-              await store.addContainer(name, 'c:${container.exportID}');
-            }
-          },
-        ),
+        _AddButton(place: 'c:${container.exportID}'),
       ],
       children: [
         if (photos.isNotEmpty)
