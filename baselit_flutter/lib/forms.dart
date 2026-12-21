@@ -257,6 +257,168 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
   }
 }
 
+/// Asks how to delete a place. Returns null to cancel, false to keep what
+/// is inside (it goes [keepTo]), and true to delete everything inside too.
+/// [contents] says what is inside, or is null when nothing would be kept.
+/// [note] adds what goes no matter what, like a house's locations.
+Future<bool?> askDeletePlace(
+  BuildContext context, {
+  required String name,
+  String? contents,
+  String keepTo = '',
+  String? note,
+}) => showDialog<bool>(
+  context: context,
+  builder: (context) {
+    final destructive = TextStyle(color: context.colors.destructive);
+    return AlertDialog(
+      title: Text('Delete $name?', style: TextStyles.headline(context)),
+      content: Text(
+        [
+          if (contents != null) 'It holds $contents.',
+          ?note,
+          if (contents == null && note == null) 'This can\'t be undone.',
+        ].join(' '),
+      ),
+      actionsOverflowDirection: VerticalDirection.down,
+      actions: [
+        if (contents != null) ...[
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('Move contents to $keepTo, then delete'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('Delete it and everything in it', style: destructive),
+          ),
+        ] else
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text('Delete', style: destructive),
+          ),
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
+    );
+  },
+);
+
+/// Edits a house (name, address, notes), location (name, notes) or
+/// container (name, type, notes).
+class EditPlaceScreen extends StatefulWidget {
+  const EditPlaceScreen({super.key, required this.place});
+
+  /// A House, Location or StorageContainer.
+  final Object place;
+
+  @override
+  State<EditPlaceScreen> createState() => _EditPlaceScreenState();
+}
+
+class _EditPlaceScreenState extends State<EditPlaceScreen> {
+  late final Object _place = widget.place;
+  late final _name = TextEditingController(
+    text: switch (_place) {
+      House h => h.name,
+      Location l => l.name,
+      StorageContainer c => c.name,
+      _ => '',
+    },
+  );
+  late final _notes = TextEditingController(
+    text: switch (_place) {
+      House h => h.notes,
+      Location l => l.notes,
+      StorageContainer c => c.notes,
+      _ => null,
+    },
+  );
+  late final _address = TextEditingController(
+    text: _place is House ? (_place as House).address : null,
+  );
+  late final _type = TextEditingController(
+    text: _place is StorageContainer
+        ? (_place as StorageContainer).containerType
+        : null,
+  );
+
+  @override
+  void dispose() {
+    for (final c in [_name, _notes, _address, _type]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  String get _kind => switch (_place) {
+    House _ => 'House',
+    Location _ => 'Location',
+    _ => 'Container',
+  };
+
+  Future<void> _save(InventoryStore store) async {
+    final name = _name.text.trim();
+    if (name.isEmpty) return;
+    switch (_place) {
+      case House h:
+        await store.editHouse(
+          h,
+          name: name,
+          address: _address.text,
+          notes: _notes.text,
+        );
+      case Location l:
+        await store.editLocation(l, name: name, notes: _notes.text);
+      case StorageContainer c:
+        await store.editContainer(
+          c,
+          name: name,
+          type: _type.text,
+          notes: _notes.text,
+        );
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = StoreScope.of(context);
+    return BaselitPage(
+      title: 'Edit $_kind',
+      largeTitle: false,
+      actions: [
+        RoundButton(
+          icon: CupertinoIcons.checkmark,
+          label: 'Save',
+          onPressed: () => _save(store),
+        ),
+      ],
+      children: [
+        GroupCard(
+          children: [
+            FieldRow(controller: _name, hint: '$_kind name'),
+            if (_place is House)
+              FieldRow(controller: _address, hint: 'Address'),
+            if (_place is StorageContainer)
+              FieldRow(
+                controller: _type,
+                hint: 'Type (e.g. Box, Shelf, Drawer)',
+              ),
+          ],
+        ),
+        const SectionHeader('Notes'),
+        GroupCard(
+          children: [
+            FieldRow(controller: _notes, hint: 'Notes', multiline: true),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 

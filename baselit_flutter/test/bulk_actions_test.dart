@@ -168,4 +168,88 @@ void main() {
     store.containers.add(loose);
     expect(store.containersInLocation(garage), containsAll([shelf, loose]));
   });
+
+  group('deleting places', () {
+    late Location bench, drawer;
+    late StorageContainer tray;
+    late Item glue;
+
+    setUp(() {
+      // Garage › Bench › Drawer; Tray sits on the bench, glue in the drawer.
+      bench = Location(name: 'Bench', parentLocationID: garage.exportID);
+      drawer = Location(name: 'Drawer', parentLocationID: bench.exportID);
+      tray = StorageContainer(name: 'Tray', locationID: bench.exportID);
+      glue = Item(name: 'Glue', locationID: drawer.exportID);
+      store
+        ..locations.addAll([bench, drawer])
+        ..containers.add(tray)
+        ..items.add(glue);
+    });
+
+    test('a container and everything in it', () async {
+      await store.deleteContainer(shelf, withContents: true);
+      expect(store.containers, [tray]);
+      expect(store.items, containsAll([saw, glue]));
+      expect(store.items, isNot(contains(drill)));
+    });
+
+    test('a location, keeping its contents', () async {
+      await store.deleteLocation(bench);
+      expect(store.locations, containsAll([garage, drawer]));
+      expect(store.locations, isNot(contains(bench)));
+      // The drawer and tray move up to the garage; glue stays in the drawer.
+      expect(drawer.parentLocationID, garage.exportID);
+      expect(store.subLocations(garage), [drawer]);
+      expect(store.containersInLocation(garage), containsAll([shelf, tray]));
+      expect(store.itemPath(glue), ['Home', 'Garage', 'Drawer']);
+    });
+
+    test('a location and everything in it', () async {
+      await store.deleteLocation(bench, withContents: true);
+      expect(store.locations, [garage]);
+      expect(store.containers, isNot(contains(tray)));
+      expect(store.items, isNot(contains(glue)));
+      expect(store.items, containsAll([drill, saw]));
+    });
+
+    test('a top location keeps its contents in the house', () async {
+      await store.deleteLocation(garage);
+      expect(store.topLocations(house), [bench]);
+      expect(store.containersInHouse(house), [shelf]);
+      expect(store.itemsInHouse(house), [saw]);
+      expect(store.itemPath(drill), ['Home', 'Shelf', 'Bin']);
+    });
+
+    test('a house, keeping its contents in Unassigned', () async {
+      await store.deleteHouse(house);
+      expect(store.houses, isEmpty);
+      expect(store.locations, isEmpty);
+      expect(store.unassignedContainers, containsAll([shelf, tray]));
+      expect(store.unassignedItems, containsAll([saw, glue]));
+      // Nested things stay nested.
+      expect(store.itemPath(drill), ['Shelf', 'Bin']);
+    });
+
+    test('a house and everything in it', () async {
+      await store.deleteHouse(house, withContents: true);
+      expect(store.houses, isEmpty);
+      expect(store.locations, isEmpty);
+      expect(store.containers, isEmpty);
+      expect(store.items, isEmpty);
+    });
+
+    test('edits a place', () async {
+      await store.editContainer(
+        shelf,
+        name: ' Rack ',
+        type: 'Shelf',
+        notes: '',
+      );
+      expect(shelf.name, 'Rack');
+      expect(shelf.containerType, 'Shelf');
+      expect(shelf.notes, isNull);
+      await store.editHouse(house, name: 'Cottage', address: '1 Lane');
+      expect(house.address, '1 Lane');
+    });
+  });
 }

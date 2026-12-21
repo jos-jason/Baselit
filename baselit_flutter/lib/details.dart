@@ -198,6 +198,114 @@ Widget _notes(BuildContext context, String? notes) =>
         ],
       );
 
+/// "2 containers and 5 items", leaving out zeros; null when all are zero.
+String? _holding(List<(int, String)> counts) {
+  final parts = [
+    for (final (n, word) in counts)
+      if (n > 0) plural(n, word),
+  ];
+  if (parts.isEmpty) return null;
+  if (parts.length == 1) return parts.single;
+  return '${parts.sublist(0, parts.length - 1).join(', ')} and ${parts.last}';
+}
+
+/// The Edit and Delete rows at the bottom of a place's page.
+List<Widget> _editDeleteRows(
+  BuildContext context, {
+  required String kind,
+  required Object place,
+  required Future<void> Function() delete,
+}) => [
+  const SizedBox(height: 22),
+  GroupCard(
+    separatorIndent: 58,
+    children: [
+      ListRow(
+        title: 'Edit $kind',
+        leading: const RowIcon(CupertinoIcons.pencil),
+        trailing: const SizedBox(),
+        onTap: () => push(context, EditPlaceScreen(place: place)),
+      ),
+      ListRow(
+        title: 'Delete $kind',
+        destructive: true,
+        leading: const RowIcon(CupertinoIcons.trash),
+        onTap: delete,
+      ),
+    ],
+  ),
+];
+
+Future<void> _deleteHouse(
+  BuildContext context,
+  InventoryStore store,
+  House house,
+) async {
+  final locations = store.locations
+      .where((l) => store.locationHouse(l)?.exportID == house.exportID)
+      .length;
+  final withContents = await askDeletePlace(
+    context,
+    name: house.name,
+    contents: _holding([
+      (store.containersWithinHouse(house).length, 'container'),
+      (store.itemsWithinHouse(house).length, 'item'),
+    ]),
+    keepTo: 'Unassigned',
+    note: locations == 0
+        ? null
+        : 'Its ${plural(locations, 'location')} will be deleted either way.',
+  );
+  if (withContents == null) return;
+  await store.deleteHouse(house, withContents: withContents);
+  if (context.mounted) Navigator.of(context).pop();
+}
+
+Future<void> _deleteLocation(
+  BuildContext context,
+  InventoryStore store,
+  Location location,
+) async {
+  final parent = store.location(location.parentLocationID);
+  final within = store.locationsWithinLocation(location).length;
+  final withContents = await askDeletePlace(
+    context,
+    name: location.name,
+    contents: _holding([
+      (within, 'sub-location'),
+      (store.containersWithinLocation(location).length, 'container'),
+      (store.itemsWithinLocation(location).length, 'item'),
+    ]),
+    keepTo: parent?.name ?? store.locationHouse(location)?.name ?? 'Unassigned',
+  );
+  if (withContents == null) return;
+  await store.deleteLocation(location, withContents: withContents);
+  if (context.mounted) Navigator.of(context).pop();
+}
+
+Future<void> _deleteContainer(
+  BuildContext context,
+  InventoryStore store,
+  StorageContainer container,
+) async {
+  final withContents = await askDeletePlace(
+    context,
+    name: container.name,
+    contents: _holding([
+      (store.containersWithinContainer(container).length, 'container'),
+      (store.itemsWithinContainer(container).length, 'item'),
+    ]),
+    keepTo:
+        (store.placeNames()[InventoryStore.containerPlace(container)] ??
+                'Unassigned')
+            .split(' › ')
+            .last,
+  );
+  if (withContents == null) return;
+  await store.deleteContainer(container, withContents: withContents);
+  if (context.mounted) Navigator.of(context).pop();
+}
+
 class UnassignedScreen extends StatelessWidget {
   const UnassignedScreen({super.key});
 
@@ -353,6 +461,12 @@ class HouseDetailScreen extends StatelessWidget {
           containers: store.containersInHouse(house),
           items: store.itemsInHouse(house),
         ),
+        ..._editDeleteRows(
+          context,
+          kind: 'House',
+          place: house,
+          delete: () => _deleteHouse(context, store, house),
+        ),
       ],
     );
   }
@@ -406,6 +520,12 @@ class LocationDetailScreen extends StatelessWidget {
           locations: store.subLocations(location),
           containers: store.containersInLocation(location),
           items: store.itemsInLocation(location),
+        ),
+        ..._editDeleteRows(
+          context,
+          kind: 'Location',
+          place: location,
+          delete: () => _deleteLocation(context, store, location),
         ),
       ],
     );
@@ -503,6 +623,12 @@ class ContainerDetailScreen extends StatelessWidget {
           store,
           containers: store.subContainers(container),
           items: store.itemsInContainer(container),
+        ),
+        ..._editDeleteRows(
+          context,
+          kind: 'Container',
+          place: container,
+          delete: () => _deleteContainer(context, store, container),
         ),
       ],
     );

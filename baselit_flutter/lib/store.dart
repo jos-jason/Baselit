@@ -313,6 +313,10 @@ class InventoryStore extends ChangeNotifier {
     return false;
   }
 
+  /// Sub-locations of [outer] at any depth, not counting [outer].
+  List<Location> locationsWithinLocation(Location outer) =>
+      locations.where((l) => l != outer && _locationInside(l, outer)).toList();
+
   List<StorageContainer> containersWithinContainer(StorageContainer outer) =>
       containers.where((c) => _containerInside(c, outer)).toList();
 
@@ -617,6 +621,153 @@ class InventoryStore extends ChangeNotifier {
     }
     await _removePhotos(photos.where((p) => gone.contains(p.containerID)));
     await commit();
+  }
+
+  // MARK: - Editing and deleting places
+
+  static String? _text(String? value) =>
+      (value == null || value.trim().isEmpty) ? null : value.trim();
+
+  Future<void> editHouse(
+    House house, {
+    required String name,
+    String? address,
+    String? notes,
+  }) async {
+    house
+      ..name = name.trim()
+      ..address = _text(address)
+      ..notes = _text(notes)
+      ..updatedAt = DateTime.now();
+    await commit();
+  }
+
+  Future<void> editLocation(
+    Location location, {
+    required String name,
+    String? notes,
+  }) async {
+    location
+      ..name = name.trim()
+      ..notes = _text(notes)
+      ..updatedAt = DateTime.now();
+    await commit();
+  }
+
+  Future<void> editContainer(
+    StorageContainer container, {
+    required String name,
+    String? type,
+    String? notes,
+  }) async {
+    container
+      ..name = name.trim()
+      ..containerType = _text(type)
+      ..notes = _text(notes)
+      ..updatedAt = DateTime.now();
+    await commit();
+  }
+
+  /// Deletes [container]. Its contents move out to where it was, or, with
+  /// [withContents], are deleted too, at every depth.
+  Future<void> deleteContainer(
+    StorageContainer container, {
+    bool withContents = false,
+  }) => withContents
+      ? deleteAll(
+          containers: [container, ...containersWithinContainer(container)],
+          items: itemsWithinContainer(container),
+        )
+      : deleteAll(containers: [container]);
+
+  /// Deletes [location] and its photos. Its sub-locations, containers and
+  /// items move up to the location or house that held it, or, with
+  /// [withContents], are deleted too, at every depth.
+  Future<void> deleteLocation(
+    Location location, {
+    bool withContents = false,
+  }) async {
+    final parent = this.location(location.parentLocationID);
+    final house = locationHouse(location);
+    final up = parent != null
+        ? 'l:${parent.exportID}'
+        : house != null
+        ? 'h:${house.exportID}'
+        : '';
+    var gone = {location.exportID};
+    var doomedItems = <Item>[];
+    var doomedContainers = <StorageContainer>[];
+    if (withContents) {
+      gone = {
+        for (final l in locations)
+          if (_locationInside(l, location)) l.exportID,
+      };
+      doomedItems = itemsWithinLocation(location);
+      doomedContainers = containersWithinLocation(location);
+    } else {
+      final now = DateTime.now();
+      for (final sub in subLocations(location)) {
+        sub
+          ..parentLocationID = parent?.exportID
+          ..houseID = house?.exportID
+          ..updatedAt = now;
+      }
+      // Only the outermost: anything nested goes along with its container.
+      for (final c in containersInLocation(location)) {
+        _putContainer(c, up);
+      }
+      for (final i in itemsInLocation(location)) {
+        _putItem(i, up);
+      }
+    }
+    await _forgetLocations(gone, parent);
+    await deleteAll(items: doomedItems, containers: doomedContainers);
+  }
+
+  /// Deletes [house], its locations, and their photos. Its containers and
+  /// items move to Unassigned (each container with what is in it), or, with
+  /// [withContents], are deleted too.
+  Future<void> deleteHouse(House house, {bool withContents = false}) async {
+    final gone = {
+      for (final l in locations)
+        if (locationHouse(l)?.exportID == house.exportID) l.exportID,
+    };
+    final within = containersWithinHouse(house);
+    final itemsWithin = itemsWithinHouse(house);
+    if (!withContents) {
+      for (final c in within.where(
+        (c) => container(c.parentContainerID) == null,
+      )) {
+        _putContainer(c, '');
+      }
+      for (final i in itemsWithin.where(
+        (i) => container(i.containerID) == null,
+      )) {
+        _putItem(i, '');
+      }
+    }
+    await _forgetLocations(gone, null);
+    houses.remove(house);
+    homeLocations.removeWhere((h) => h.houseID == house.exportID);
+    await _removePhotos(photos.where((p) => p.houseID == house.exportID));
+    await deleteAll(
+      items: withContents ? itemsWithin : const [],
+      containers: withContents ? within : const [],
+    );
+  }
+
+  /// Removes the [gone] locations and their photos; homes that pointed at
+  /// one point at [parent] instead.
+  Future<void> _forgetLocations(Set<String> gone, Location? parent) async {
+    locations.removeWhere((l) => gone.contains(l.exportID));
+    for (final home in homeLocations.where(
+      (h) => gone.contains(h.locationID),
+    )) {
+      home
+        ..locationID = parent?.exportID
+        ..updatedAt = DateTime.now();
+    }
+    await _removePhotos(photos.where((p) => gone.contains(p.locationID)));
   }
 
   Future<void> addHouse(String name) async {
