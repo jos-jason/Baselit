@@ -137,4 +137,35 @@ void main() {
     expect(store.topLocations(house), [garage]);
     expect(store.locationPath(bench), ['Home', 'Garage', 'Workbench']);
   });
+
+  test('things whose location or container is gone still show up', () async {
+    // As if another device deleted these and the ids were left behind.
+    final lost = StorageContainer(
+      name: 'Lost Box',
+      houseID: house.exportID,
+      locationID: 'gone',
+    );
+    final pen = Item(name: 'Pen', houseID: house.exportID, containerID: 'gone');
+    final orphan = Location(
+      name: 'Old Shelf',
+      houseID: house.exportID,
+      parentLocationID: 'gone',
+    );
+    store
+      ..containers.add(lost)
+      ..items.add(pen)
+      ..locations.add(orphan);
+    expect(store.containersInHouse(house), [lost]);
+    expect(store.itemsInHouse(house), [pen]);
+    expect(store.topLocations(house), containsAll([garage, orphan]));
+
+    // A sub-container whose outer container is gone sits in its location.
+    final loose = StorageContainer(
+      name: 'Loose',
+      locationID: garage.exportID,
+      parentContainerID: 'gone',
+    );
+    store.containers.add(loose);
+    expect(store.containersInLocation(garage), containsAll([shelf, loose]));
+  });
 }

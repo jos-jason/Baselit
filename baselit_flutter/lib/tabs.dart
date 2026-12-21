@@ -419,15 +419,7 @@ class PlacesTab extends StatelessWidget {
     final unassignedBoxes = store.unassignedContainers.length;
     return BaselitPage(
       title: 'Places',
-      actions: [
-        RoundButton(
-          icon: CupertinoIcons.plus,
-          onPressed: () async {
-            final name = await askForName(context, 'New House', 'House name');
-            if (name != null) await store.addHouse(name);
-          },
-        ),
-      ],
+      actions: const [AddButton(addsHouse: true)],
       children: [
         if (store.houses.isEmpty && unassigned == 0 && unassignedBoxes == 0)
           const EmptyState(

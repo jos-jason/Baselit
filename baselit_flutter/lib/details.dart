@@ -210,7 +210,10 @@ class UnassignedScreen extends StatelessWidget {
       return BaselitPage(
         title: 'Unassigned',
         largeTitle: false,
-        actions: selectButton,
+        actions: [
+          ...selectButton,
+          const AddButton(place: ''),
+        ],
         children: _contents(
           context,
           store,
@@ -222,11 +225,23 @@ class UnassignedScreen extends StatelessWidget {
   );
 }
 
-/// The plus button on a house, location or container: a menu of what can
-/// be added there. A location offers sub-locations first.
-class _AddButton extends StatelessWidget {
-  const _AddButton({required this.place, this.house, this.location});
-  final String place;
+/// The plus button: a menu of what can be added where you are. A location
+/// offers sub-locations first; the Places tab offers houses first.
+class AddButton extends StatelessWidget {
+  const AddButton({
+    super.key,
+    this.place,
+    this.house,
+    this.location,
+    this.addsHouse = false,
+  });
+
+  /// Where new containers and items go ('' is Unassigned). Null asks: a
+  /// container with the place picker, an item in its form.
+  final String? place;
+
+  /// Offers a new house.
+  final bool addsHouse;
 
   /// Set to offer new locations in this house (under [location], if set).
   final House? house;
@@ -235,6 +250,9 @@ class _AddButton extends StatelessWidget {
   Future<void> _add(BuildContext context, String kind) async {
     final store = StoreScope.of(context);
     switch (kind) {
+      case 'house':
+        final name = await askForName(context, 'New House', 'House name');
+        if (name != null) await store.addHouse(name);
       case 'location':
         final name = await askForName(
           context,
@@ -250,9 +268,13 @@ class _AddButton extends StatelessWidget {
           'New Container',
           'Container name',
         );
-        if (name != null) await store.addContainer(name, place);
+        if (name == null || !context.mounted) return;
+        final where =
+            place ??
+            await pickPlace(context, store, title: 'Where should $name go?');
+        if (where != null) await store.addContainer(name, where);
       case 'item':
-        push(context, ItemFormScreen(place: place));
+        push(context, ItemFormScreen(place: place ?? ''));
     }
   }
 
@@ -272,6 +294,7 @@ class _AddButton extends StatelessWidget {
     color: context.colors.card,
     onSelected: (kind) => _add(context, kind),
     itemBuilder: (_) => [
+      if (addsHouse) _option('house', CupertinoIcons.house, 'House'),
       if (house != null)
         _option(
           'location',
@@ -306,7 +329,7 @@ class HouseDetailScreen extends StatelessWidget {
       title: house.name,
       actions: [
         ...selectButton,
-        _AddButton(place: 'h:${house.exportID}', house: house),
+        AddButton(place: 'h:${house.exportID}', house: house),
       ],
       children: [
         ..._placePhotos(
@@ -354,7 +377,7 @@ class LocationDetailScreen extends StatelessWidget {
       title: location.name,
       actions: [
         ...selectButton,
-        _AddButton(
+        AddButton(
           place: 'l:${location.exportID}',
           house: store.locationHouse(location),
           location: location,
@@ -434,7 +457,7 @@ class ContainerDetailScreen extends StatelessWidget {
       title: container.name,
       actions: [
         ...selectButton,
-        _AddButton(place: 'c:${container.exportID}'),
+        AddButton(place: 'c:${container.exportID}'),
       ],
       children: [
         if (photos.isNotEmpty)
@@ -489,6 +512,25 @@ class ContainerDetailScreen extends StatelessWidget {
 class ItemDetailScreen extends StatelessWidget {
   const ItemDetailScreen({super.key, required this.item});
   final Item item;
+
+  Future<void> _moveItem(BuildContext context, InventoryStore store) async {
+    final place = await pickPlace(
+      context,
+      store,
+      title: 'Move ${item.name} to',
+      current: InventoryStore.itemPlace(item),
+    );
+    if (place == null) return;
+    await store.moveAll(place, items: [item]);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Moved to ${store.placeNames()[place] ?? 'Unassigned'}.'),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(20, 0, 20, 100),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -608,6 +650,12 @@ class ItemDetailScreen extends StatelessWidget {
               leading: const RowIcon(CupertinoIcons.pencil),
               trailing: const SizedBox(),
               onTap: () => push(context, ItemFormScreen(item: item)),
+            ),
+            ListRow(
+              title: 'Move Item',
+              leading: const RowIcon(CupertinoIcons.arrow_right_arrow_left),
+              trailing: const SizedBox(),
+              onTap: () => _moveItem(context, store),
             ),
             ListRow(
               title: 'Delete Item',

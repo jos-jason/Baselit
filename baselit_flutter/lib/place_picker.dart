@@ -2,7 +2,8 @@
 // the houses; tapping one that holds more steps into it, level by level
 // (house, location, sub-location, container, sub-container), and the row at
 // the top of each level puts it right there. Typing in the search field
-// instead lists every matching place at any depth, by its full path.
+// instead lists every matching place at any depth, by its full path: tapping
+// one picks it, and its arrow opens it to go deeper.
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -181,6 +182,14 @@ class _PlacePickerState extends State<_PlacePicker> {
   late final List<({_Place place, List<String> path})> _everywhere = () {
     final store = _store;
     final all = [
+      (
+        place: (
+          key: '',
+          icon: CupertinoIcons.question_square,
+          name: 'Unassigned',
+        ),
+        path: ['Unassigned'],
+      ),
       for (final h in store.houses)
         (
           place: (
@@ -205,6 +214,17 @@ class _PlacePickerState extends State<_PlacePicker> {
   void _choose(String key) => Navigator.pop(context, key);
 
   void _open(String key) => setState(() => _trail.add(key));
+
+  /// Leaves search and shows what is inside [key], with the places that
+  /// hold it as the trail.
+  void _openFound(String key) => setState(() {
+    _query.clear();
+    FocusScope.of(context).unfocus();
+    _trail
+      ..clear()
+      ..addAll(_ancestors(key))
+      ..add(key);
+  });
 
   void _back() => setState(() => _trail.removeLast());
 
@@ -377,7 +397,8 @@ class _PlacePickerState extends State<_PlacePicker> {
 
   Widget _row(_Place place, {List<String>? subtitle, required bool drill}) {
     final colors = context.colors;
-    final opens = drill && _children(place.key).isNotEmpty;
+    final hasChildren = _children(place.key).isNotEmpty;
+    final opens = drill && hasChildren;
     final current = place.key == widget.current;
     // Is the current place somewhere inside this one?
     final holdsCurrent =
@@ -408,7 +429,17 @@ class _PlacePickerState extends State<_PlacePicker> {
               size: 16,
               color: colors.tertiaryLabel,
             ),
-          ],
+          ] else if (!drill && hasChildren)
+            // In search, tapping the row picks it; this opens it instead.
+            IconButton(
+              tooltip: 'Look inside ${place.name}',
+              onPressed: () => _openFound(place.key),
+              icon: Icon(
+                CupertinoIcons.chevron_right_circle,
+                size: 22,
+                color: colors.secondaryLabel,
+              ),
+            ),
         ],
       ),
       onTap: () => opens ? _open(place.key) : _choose(place.key),

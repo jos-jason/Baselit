@@ -211,7 +211,8 @@ class InventoryStore extends ChangeNotifier {
 
   List<Location> topLocations(House house) => _sorted(
     locations.where(
-      (l) => l.houseID == house.exportID && l.parentLocationID == null,
+      (l) =>
+          l.houseID == house.exportID && location(l.parentLocationID) == null,
     ),
     (l) => l.name,
   );
@@ -225,15 +226,17 @@ class InventoryStore extends ChangeNotifier {
     containers.where(
       (c) =>
           c.houseID == house.exportID &&
-          c.locationID == null &&
-          c.parentContainerID == null,
+          location(c.locationID) == null &&
+          container(c.parentContainerID) == null,
     ),
     (c) => c.name,
   );
 
   List<StorageContainer> containersInLocation(Location location) => _sorted(
     containers.where(
-      (c) => c.locationID == location.exportID && c.parentContainerID == null,
+      (c) =>
+          c.locationID == location.exportID &&
+          container(c.parentContainerID) == null,
     ),
     (c) => c.name,
   );
@@ -247,15 +250,16 @@ class InventoryStore extends ChangeNotifier {
     items.where(
       (i) =>
           i.houseID == house.exportID &&
-          i.locationID == null &&
-          i.containerID == null,
+          location(i.locationID) == null &&
+          container(i.containerID) == null,
     ),
     (i) => i.name,
   );
 
   List<Item> itemsInLocation(Location location) => _sorted(
     items.where(
-      (i) => i.locationID == location.exportID && i.containerID == null,
+      (i) =>
+          i.locationID == location.exportID && container(i.containerID) == null,
     ),
     (i) => i.name,
   );

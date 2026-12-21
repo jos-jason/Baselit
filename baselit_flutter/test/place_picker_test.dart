@@ -104,4 +104,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(hammer.containerID, bits.exportID);
   });
+
+  testWidgets('a search result opens to go deeper, and Unassigned is found', (
+    tester,
+  ) async {
+    await openForm(tester);
+    await tester.enterText(find.byType(TextField).last, 'garage');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Look inside Garage'));
+    await tester.pumpAndSettle();
+    // Back to browsing, inside the garage, with its path above.
+    expect(find.text('Put in Garage'), findsOneWidget);
+    expect(find.text('Metal Shelf'), findsOneWidget);
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Put in Lake House'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).last, 'unassig');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unassigned'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Save'));
+    await tester.pumpAndSettle();
+    expect(InventoryStore.itemPlace(hammer), '');
+  });
 }
