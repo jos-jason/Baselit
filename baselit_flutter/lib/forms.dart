@@ -6,6 +6,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import 'labels.dart';
 import 'models.dart';
 import 'place_picker.dart';
 import 'store.dart';
@@ -526,6 +527,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SyncSettingsScreen()),
+              ),
+            ),
+          ],
+        ),
+        const SectionHeader('Labels'),
+        GroupCard(
+          separatorIndent: 58,
+          children: [
+            ListRow(
+              title: 'Print Labels',
+              leading: const RowIcon(CupertinoIcons.qrcode),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const LabelListScreen()),
+              ),
+            ),
+            ListRow(
+              title: 'Print Queue',
+              leading: const RowIcon(CupertinoIcons.printer),
+              subtitle: Text(
+                store.printQueue.isEmpty
+                    ? 'Empty'
+                    : plural(store.printQueue.length, 'label'),
+                style: TextStyles.caption(context),
+              ),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => const LabelListScreen(queue: true),
+                ),
               ),
             ),
           ],

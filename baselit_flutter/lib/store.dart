@@ -36,6 +36,16 @@ class InventoryStore extends ChangeNotifier {
     if (await _dataFile.exists()) {
       _readManifest(jsonDecode(await _dataFile.readAsString()));
     }
+    _queue.clear();
+    if (await _queueFile.exists()) {
+      try {
+        _queue.addAll(
+          (jsonDecode(await _queueFile.readAsString()) as List).cast<String>(),
+        );
+      } catch (_) {
+        // A damaged queue file only costs the queue.
+      }
+    }
     loaded = true;
     notifyListeners();
   }
@@ -79,6 +89,69 @@ class InventoryStore extends ChangeNotifier {
   Future<void> commit() async {
     notifyListeners();
     await _save();
+  }
+
+  // MARK: - Labels
+
+  /// Keys of what is waiting to be printed, in the order it was added. Kept
+  /// on this device only, like iOS, so it is not in backups or sync.
+  final List<String> _queue = [];
+  File get _queueFile => File('${_root.path}/print_queue.json');
+
+  static String labelKey(Object thing) => switch (thing) {
+    StorageContainer c => 'c:${c.exportID}',
+    Item i => 'i:${i.exportID}',
+    _ => throw ArgumentError('Only items and containers have labels.'),
+  };
+
+  static DateTime? labelPrintedAt(Object thing) => switch (thing) {
+    StorageContainer c => c.lastLabelPrintedAt,
+    Item i => i.lastLabelPrintedAt,
+    _ => null,
+  };
+
+  /// The items and containers in the print queue, without deleted ones.
+  List<Object> get printQueue => [
+    for (final key in _queue)
+      ?(key.startsWith('c:')
+          ? container(key.substring(2))
+          : item(key.substring(2))),
+  ];
+
+  bool isQueued(Object thing) => _queue.contains(labelKey(thing));
+
+  Future<void> queueLabels(Iterable<Object> things) async {
+    for (final key in things.map(labelKey)) {
+      if (!_queue.contains(key)) _queue.add(key);
+    }
+    await _saveQueue();
+  }
+
+  Future<void> unqueueLabels(Iterable<Object> things) async {
+    final gone = things.map(labelKey).toSet();
+    _queue.removeWhere(gone.contains);
+    await _saveQueue();
+  }
+
+  Future<void> _saveQueue() async {
+    notifyListeners();
+    await _queueFile.writeAsString(jsonEncode(_queue));
+  }
+
+  /// Notes that labels for [things] were printed, and unqueues them.
+  Future<void> markLabelsPrinted(Iterable<Object> things) async {
+    final now = DateTime.now();
+    final list = things.toList();
+    for (final thing in list) {
+      switch (thing) {
+        case StorageContainer c:
+          c.lastLabelPrintedAt = now;
+        case Item i:
+          i.lastLabelPrintedAt = now;
+      }
+    }
+    await unqueueLabels(list);
+    await commit();
   }
 
   // MARK: - Lookups

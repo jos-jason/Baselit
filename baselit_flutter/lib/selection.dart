@@ -8,6 +8,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import 'forms.dart';
+import 'labels.dart';
 import 'models.dart';
 import 'place_picker.dart';
 import 'store.dart';
@@ -412,6 +413,11 @@ class _SelectionBar extends StatelessWidget {
                   CupertinoIcons.archivebox,
                   'New Container',
                   () => _putInNewContainer(context),
+                ),
+                action(
+                  CupertinoIcons.qrcode,
+                  'Labels',
+                  () => openLabels(context, [..._containers, ..._items]),
                 ),
                 action(
                   CupertinoIcons.trash,

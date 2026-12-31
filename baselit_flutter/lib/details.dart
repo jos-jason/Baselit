@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import 'bubble_grid.dart';
 import 'forms.dart';
+import 'labels.dart';
 import 'models.dart';
 import 'place_picker.dart';
 import 'selection.dart';
@@ -588,6 +589,8 @@ class ContainerDetailScreen extends StatelessWidget {
         GroupCard(
           children: [
             ValueRow('ID', container.identifier, monospaced: true),
+            if (container.lastLabelPrintedAt case final printed?)
+              ValueRow('Label Printed', shortDate(printed)),
             if (container.containerType?.isNotEmpty ?? false)
               ValueRow('Type', container.containerType!),
             Padding(
@@ -609,6 +612,7 @@ class ContainerDetailScreen extends StatelessWidget {
               trailing: const SizedBox(),
               onTap: () => _moveContainer(context, store),
             ),
+            ...labelRows(context, store, container),
           ],
         ),
         _notes(context, container.notes),
@@ -706,6 +710,8 @@ class ItemDetailScreen extends StatelessWidget {
         GroupCard(
           children: [
             ValueRow('ID', item.identifier, monospaced: true),
+            if (item.lastLabelPrintedAt case final printed?)
+              ValueRow('Label Printed', shortDate(printed)),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Align(
@@ -783,6 +789,7 @@ class ItemDetailScreen extends StatelessWidget {
               trailing: const SizedBox(),
               onTap: () => _moveItem(context, store),
             ),
+            ...labelRows(context, store, item),
             ListRow(
               title: 'Delete Item',
               destructive: true,

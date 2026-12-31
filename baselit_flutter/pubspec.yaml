@@ -49,6 +49,8 @@ dependencies:
       url: https://github.com/jos-jason/nas-sync.git
       path: dart/nas_sync
       ref: 5ce438e
+  pdf: ^3.14.0
+  printing: ^6.0.0
 
 dev_dependencies:
   flutter_test:
