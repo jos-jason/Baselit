@@ -505,47 +505,6 @@ class EmptyState extends StatelessWidget {
   );
 }
 
-/// Rows of photo thumbnails for a detail screen.
-class PhotoStrip extends StatelessWidget {
-  const PhotoStrip({super.key, required this.store, required this.photos});
-  final InventoryStore store;
-  final List<Photo> photos;
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    height: 96,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.all(12),
-      itemCount: photos.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
-      itemBuilder: (context, i) => GestureDetector(
-        onTap: () => showDialog(
-          context: context,
-          builder: (_) => Dialog(
-            clipBehavior: Clip.antiAlias,
-            child: InteractiveViewer(
-              child: Image.file(store.photoFile(photos[i])),
-            ),
-          ),
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(Radii.tile),
-          child: Image.file(
-            store.photoFile(photos[i]),
-            width: 72,
-            height: 72,
-            fit: BoxFit.cover,
-            cacheWidth: 216,
-            errorBuilder: (_, _, _) =>
-                IconTile(icon: CupertinoIcons.photo, size: 72),
-          ),
-        ),
-      ),
-    ),
-  );
-}
-
 /// A text field inside a card row, for forms.
 class FieldRow extends StatelessWidget {
   const FieldRow({

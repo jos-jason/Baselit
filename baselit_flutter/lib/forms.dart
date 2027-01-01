@@ -8,26 +8,13 @@ import 'package:flutter/material.dart';
 
 import 'labels.dart';
 import 'models.dart';
+import 'photos.dart';
 import 'place_picker.dart';
 import 'store.dart';
 import 'sync.dart';
 import 'sync_settings.dart';
 import 'theme.dart';
 import 'widgets.dart';
-
-/// Asks for an image file, or returns null if the user cancels.
-Future<File?> pickImage() async {
-  final file = await openFile(
-    acceptedTypeGroups: [
-      const XTypeGroup(
-        label: 'Images',
-        extensions: ['jpg', 'jpeg', 'png', 'heic', 'webp'],
-        uniformTypeIdentifiers: ['public.image'],
-      ),
-    ],
-  );
-  return file == null ? null : File(file.path);
-}
 
 Future<String?> askForName(
   BuildContext context,
@@ -113,6 +100,12 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       ? widget.place
       : _placeKey(widget.item);
 
+  /// Photos picked for a new item, saved along with it.
+  final _newPhotos = <File>[];
+
+  /// Keeps a second tap on Save from adding a new item twice.
+  bool _saving = false;
+
   static String _placeKey(Item? item) {
     if (item?.containerID != null) return 'c:${item!.containerID}';
     if (item?.locationID != null) return 'l:${item!.locationID}';
@@ -125,7 +118,8 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
 
   Future<void> _save(InventoryStore store) async {
     final name = _name.text.trim();
-    if (name.isEmpty) return;
+    if (name.isEmpty || _saving) return;
+    _saving = true;
     final item = widget.item ?? Item(name: name);
     item
       ..name = name
@@ -139,14 +133,10 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
       ..locationID = _place.startsWith('l:') ? _place.substring(2) : null
       ..containerID = _place.startsWith('c:') ? _place.substring(2) : null;
     await store.saveItem(item);
-    if (mounted) Navigator.of(context).pop();
-  }
-
-  Future<void> _addPhoto(InventoryStore store) async {
-    final file = await pickImage();
-    if (file != null) {
-      await store.addPhoto(file, itemID: widget.item!.exportID);
+    if (_newPhotos.isNotEmpty) {
+      await store.addPhotos(_newPhotos, itemID: item.exportID);
     }
+    if (mounted) Navigator.of(context).pop();
   }
 
   @override
@@ -183,6 +173,19 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
             ),
           ],
         ),
+        const SectionHeader('Photos'),
+        if (widget.item case final item?)
+          PhotosCard(store: store, itemID: item.exportID)
+        else
+          PhotoEditor(
+            files: _newPhotos,
+            onAdd: (files) async => setState(() => _newPhotos.addAll(files)),
+            onDelete: (index) async =>
+                setState(() => _newPhotos.removeAt(index)),
+            onMove: (from, to) async => setState(
+              () => _newPhotos.insert(to, _newPhotos.removeAt(from)),
+            ),
+          ),
         const SectionHeader('Stored In'),
         GroupCard(
           children: [
@@ -240,19 +243,6 @@ class _ItemFormScreenState extends State<ItemFormScreen> {
             ),
           ],
         ),
-        if (widget.item != null) ...[
-          const SizedBox(height: 22),
-          GroupCard(
-            children: [
-              ListRow(
-                title: 'Add Photo',
-                leading: const RowIcon(CupertinoIcons.photo),
-                trailing: const SizedBox(),
-                onTap: () => _addPhoto(store),
-              ),
-            ],
-          ),
-        ],
       ],
     );
   }

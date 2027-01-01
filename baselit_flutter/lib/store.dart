@@ -444,7 +444,11 @@ class InventoryStore extends ChangeNotifier {
                 (locationID != null && p.locationID == locationID),
           )
           .toList()
-        ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+        ..sort((a, b) {
+          final order = a.sortOrder.compareTo(b.sortOrder);
+          // Old photos can share a number; the oldest goes first.
+          return order != 0 ? order : a.createdAt.compareTo(b.createdAt);
+        });
 
   /// The first photo of a house, location, or container, given its place key
   /// (`h:`, `l:`, or `c:` followed by the ID).
@@ -462,6 +466,53 @@ class InventoryStore extends ChangeNotifier {
   File photoFile(Photo photo) => File('${_photosDir.path}/${photo.filename}');
 
   Future<void> addPhoto(
+    File source, {
+    String? itemID,
+    String? containerID,
+    String? houseID,
+    String? locationID,
+  }) => addPhotos(
+    [source],
+    itemID: itemID,
+    containerID: containerID,
+    houseID: houseID,
+    locationID: locationID,
+  );
+
+  /// Adds [sources] after the photos already there, in order.
+  Future<void> addPhotos(
+    List<File> sources, {
+    String? itemID,
+    String? containerID,
+    String? houseID,
+    String? locationID,
+  }) async {
+    for (final source in sources) {
+      await _addPhoto(
+        source,
+        itemID: itemID,
+        containerID: containerID,
+        houseID: houseID,
+        locationID: locationID,
+      );
+    }
+    await commit();
+  }
+
+  Future<void> deletePhoto(Photo photo) async {
+    await _removePhotos([photo]);
+    await commit();
+  }
+
+  /// Puts one thing's photos in the order given; the first is its cover.
+  Future<void> orderPhotos(List<Photo> ordered) async {
+    for (final (index, photo) in ordered.indexed) {
+      photo.sortOrder = index;
+    }
+    await commit();
+  }
+
+  Future<void> _addPhoto(
     File source, {
     String? itemID,
     String? containerID,
@@ -489,7 +540,6 @@ class InventoryStore extends ChangeNotifier {
         locationID: locationID,
       ),
     );
-    await commit();
   }
 
   // MARK: - Search (name, description, notes, brand, model — like iOS)

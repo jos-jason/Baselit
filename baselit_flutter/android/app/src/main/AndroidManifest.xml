@@ -42,5 +42,10 @@
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
         </intent>
+        <!-- To find Android's own photo library. -->
+        <intent>
+            <action android:name="android.provider.action.PICK_IMAGES"/>
+            <data android:mimeType="image/*"/>
+        </intent>
     </queries>
 </manifest>

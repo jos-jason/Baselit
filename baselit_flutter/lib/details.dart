@@ -1,7 +1,5 @@
 // Detail screens for houses, locations, containers, and items.
 
-import 'dart:io';
-
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -9,6 +7,7 @@ import 'bubble_grid.dart';
 import 'forms.dart';
 import 'labels.dart';
 import 'models.dart';
+import 'photos.dart';
 import 'place_picker.dart';
 import 'selection.dart';
 import 'store.dart';
@@ -66,34 +65,6 @@ List<Widget> _contents(
       title: 'Empty',
       message: 'Nothing is stored here yet.',
     ),
-];
-
-/// A house's or location's photos, and the row that adds one.
-List<Widget> _placePhotos(
-  InventoryStore store,
-  List<Photo> photos,
-  Future<void> Function(File file) add,
-) => [
-  if (photos.isNotEmpty) ...[
-    GroupCard(
-      children: [PhotoStrip(store: store, photos: photos)],
-    ),
-    const SizedBox(height: 12),
-  ],
-  GroupCard(
-    children: [
-      ListRow(
-        title: 'Add Photo',
-        leading: const RowIcon(CupertinoIcons.photo),
-        trailing: const SizedBox(),
-        onTap: () async {
-          final file = await pickImage();
-          if (file != null) await add(file);
-        },
-      ),
-    ],
-  ),
-  const SizedBox(height: 22),
 ];
 
 /// The "View All Items & Containers" row that opens a full-screen bubble grid.
@@ -441,11 +412,8 @@ class HouseDetailScreen extends StatelessWidget {
         AddButton(place: 'h:${house.exportID}', house: house),
       ],
       children: [
-        ..._placePhotos(
-          store,
-          store.photosFor(houseID: house.exportID),
-          (file) => store.addPhoto(file, houseID: house.exportID),
-        ),
+        PhotosCard(store: store, houseID: house.exportID),
+        const SizedBox(height: 22),
         if (house.address?.isNotEmpty ?? false)
           GroupCard(children: [ValueRow('Address', house.address!)]),
         _notes(context, house.notes),
@@ -503,11 +471,8 @@ class LocationDetailScreen extends StatelessWidget {
         child: Breadcrumb(store.locationPath(location)),
       ),
       children: [
-        ..._placePhotos(
-          store,
-          store.photosFor(locationID: location.exportID),
-          (file) => store.addPhoto(file, locationID: location.exportID),
-        ),
+        PhotosCard(store: store, locationID: location.exportID),
+        const SizedBox(height: 22),
         _notes(context, location.notes),
         _viewAllRow(
           context,
@@ -573,7 +538,6 @@ class ContainerDetailScreen extends StatelessWidget {
 
   Widget _build(BuildContext context, List<Widget> selectButton) {
     final store = StoreScope.of(context);
-    final photos = store.photosFor(containerID: container.exportID);
     return BaselitPage(
       title: container.name,
       actions: [
@@ -581,11 +545,8 @@ class ContainerDetailScreen extends StatelessWidget {
         AddButton(place: 'c:${container.exportID}'),
       ],
       children: [
-        if (photos.isNotEmpty)
-          GroupCard(
-            children: [PhotoStrip(store: store, photos: photos)],
-          ),
-        const SizedBox(height: 12),
+        PhotosCard(store: store, containerID: container.exportID),
+        const SizedBox(height: 22),
         GroupCard(
           children: [
             ValueRow('ID', container.identifier, monospaced: true),
@@ -666,7 +627,6 @@ class ItemDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final store = StoreScope.of(context);
     final colors = context.colors;
-    final photos = store.photosFor(itemID: item.exportID);
     final homes = store.homesForItem(item);
     final details = [
       if (item.itemDescription?.isNotEmpty ?? false)
@@ -700,12 +660,8 @@ class ItemDetailScreen extends StatelessWidget {
             ),
           ],
         ),
-        if (photos.isNotEmpty) ...[
-          const SectionHeader('Photos'),
-          GroupCard(
-            children: [PhotoStrip(store: store, photos: photos)],
-          ),
-        ],
+        const SectionHeader('Photos'),
+        PhotosCard(store: store, itemID: item.exportID),
         const SizedBox(height: 22),
         GroupCard(
           children: [
